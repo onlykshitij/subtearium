@@ -1,6 +1,6 @@
 use leptos::prelude::*;
 use crate::app::components::divider::Divider;
-use crate::server::state::GlobalState;
+use crate::server::state::{GlobalState, LyricSource};
 use crate::app::hooks::use_engine::{
     use_engine,
     EngineController
@@ -10,6 +10,7 @@ use crate::app::components::{
     number::NumberInput,
     text::TextInput,
     buffered_panel::BufferedPanel,
+    source_list::SourceList,
 };
 
 #[component]
@@ -69,6 +70,7 @@ pub fn Settings() -> impl IntoView {
                         initial_interval=data.interval
                         initial_enable_synced=data.enable_synced
                         initial_enable_plain=data.enable_plain
+                        initial_sources=data.sources
                         engine=engine.clone() 
                     />
                 })}
@@ -83,12 +85,14 @@ fn BufferedForm(
     initial_interval: i32,
     initial_enable_synced: bool,
     initial_enable_plain: bool,
+    initial_sources: Vec<LyricSource>,
     engine: EngineController,
 ) -> impl IntoView {
     let workdir_buf = RwSignal::new(initial_workdir);
     let interval_buf = RwSignal::new(initial_interval);
     let enable_synced_buf = RwSignal::new(initial_enable_synced);
     let enable_plain_buf = RwSignal::new(initial_enable_plain);
+    let sources_buf = RwSignal::new(initial_sources);
 
     view! {
         <BufferedPanel 
@@ -98,6 +102,7 @@ fn BufferedForm(
                 engine.set_interval.run(interval_buf.get());
                 engine.set_enable_synced.run(enable_synced_buf.get());
                 engine.set_enable_plain.run(enable_plain_buf.get());
+                engine.set_sources.run(sources_buf.get());
                 engine.set_savetrig.run(true);
             }
         >
@@ -127,6 +132,10 @@ fn BufferedForm(
                 on_toggle=move |v| enable_plain_buf.set(v)
                 on_text="Yes"
                 off_text="Nope"
+            />
+            <SourceList
+                label="Lyrics sources (the first enabled one wins ties)"
+                value=sources_buf
             />
         </BufferedPanel>
     }

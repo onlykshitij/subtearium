@@ -47,6 +47,9 @@ pub async fn send_command(cmd: EngineCommand) -> Result<(), ServerFnError> {
         EngineCommand::EnablePlain(v) => {
             data.enable_plain = v;
         },
+        EngineCommand::Sources(v) => {
+            data.sources = v;
+        },
         EngineCommand::OffsetLyric(path, offset) => {
             data.offset_lyric = Some((path, offset));
         },

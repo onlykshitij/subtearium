@@ -1,7 +1,7 @@
 use leptos::prelude::*;
 use gloo_timers::callback::Interval;
 use crate::server::api::{get_engine_status, send_command};
-use crate::server::state::{EngineCommand, GlobalState};
+use crate::server::state::{EngineCommand, GlobalState, LyricSource};
 
 #[derive(Clone)]
 pub struct EngineController {
@@ -14,6 +14,7 @@ pub struct EngineController {
     pub set_savetrig: Callback<bool>,
     pub set_enable_synced: Callback<bool>,
     pub set_enable_plain: Callback<bool>,
+    pub set_sources: Callback<Vec<LyricSource>>,
     pub offset_lyric: Callback<(String, f32)>,
     pub toggle_lock: Callback<String>,
 }
@@ -104,6 +105,16 @@ pub fn use_engine() -> EngineController {
         set_timeout(move || status.refetch(), std::time::Duration::from_millis(200));
     });
     
+    let set_sources = Callback::new(move |new_val: Vec<LyricSource>| {
+        dispatch.dispatch(EngineCommand::Sources(new_val.clone()));
+        status.update(|data| {
+            if let Some(Ok(state)) = data {
+                state.sources = new_val;
+            }
+        });
+        set_timeout(move || status.refetch(), std::time::Duration::from_millis(200));
+    });
+    
     let offset_lyric = Callback::new(move |(path, offset): (String, f32)| {
         dispatch.dispatch(EngineCommand::OffsetLyric(path.clone(), offset));
         status.update(|data| {
@@ -133,6 +144,7 @@ pub fn use_engine() -> EngineController {
         set_savetrig,
         set_enable_synced,
         set_enable_plain,
+        set_sources,
         offset_lyric,
         toggle_lock
     }

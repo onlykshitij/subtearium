@@ -388,6 +388,27 @@ input[type="number"] {
   }
 }
 
+.source-row {
+  display: flex;
+  gap: 1rem;
+  align-items: end;
+  margin-bottom: 1rem;
+
+  > .form-group {
+    flex: 1;
+    margin-bottom: 0;
+  }
+
+  > button {
+    width: auto;
+
+    &:disabled {
+      opacity: 0.3;
+      cursor: default;
+    }
+  }
+}
+
 .toggle-row {
   display: flex;
   flex-wrap: wrap; 

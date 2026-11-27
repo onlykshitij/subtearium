@@ -7,6 +7,7 @@ Built with **Rust + Leptos + Axum**. It utilizes the indispensable [LRCLIB](http
 ### Main Features
 * **Lightweight:** Minimal RAM and CPU footprint thanks to the Rust backend.
 * **Flexible Lyrics Support:** Configurable support for downloading both synced and plain text lyrics.
+* **Several Lyrics Sources:** LRCLIB, NetEase Cloud Music and YouTube Music. Settings turns each one on or off and sets their order. Subtearium asks every enabled source and writes the best answer. Lyrics that match another source's text beat lyrics that match none, then synced beats plain, then the source order decides. Synced lyrics whose last line starts after the track ends are only used as plain text, and plain lyrics never overwrite an existing `.lrc` file. NetEase and YouTube Music have no official API, so they can stop working without notice.
 * **Library Reporting:** Clear, visual reporting of the state of every entry in your library.
 * **Lyrics Locking:** Easily lock specific tracks to prevent the engine from overwriting manually added or custom files.
 * **Timestamp Shifting:** Quick sync correction allows you to shift synced lyrics timestamps forward or backward directly in the UI.
@@ -68,6 +69,12 @@ You can run the project locally in development mode using `cargo-leptos`:
 
 ```bash
 cargo leptos watch
+```
+
+Run the tests with:
+
+```bash
+cargo test --features ssr
 ```
 
 *Note: Ensure your `wasm-bindgen` version matches the one used by your Leptos setup. For more insights into the architecture, check out the official [Leptos Axum page](https://leptos.dev).*

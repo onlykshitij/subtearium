@@ -11,3 +11,5 @@ pub mod tracker;
 pub mod misc;
 #[cfg(feature = "ssr")]
 pub mod evaluator;
+#[cfg(feature = "ssr")]
+pub mod matching;

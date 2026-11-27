@@ -13,6 +13,25 @@ pub enum SongStatus {
     Locked = 5,
 }
 
+#[derive(Clone, Copy, Debug, Serialize, Deserialize, PartialEq, Eq)]
+pub enum LyricSource {
+    Lrclib,
+    NetEase,
+    YouTubeMusic,
+}
+
+impl LyricSource {
+    pub const ALL: [LyricSource; 3] = [LyricSource::Lrclib, LyricSource::NetEase, LyricSource::YouTubeMusic];
+
+    pub fn name(self) -> &'static str {
+        match self {
+            LyricSource::Lrclib => "LRCLIB",
+            LyricSource::NetEase => "NetEase Cloud Music",
+            LyricSource::YouTubeMusic => "YouTube Music",
+        }
+    }
+}
+
 #[derive(Clone, Debug, Serialize, Deserialize)]
 pub enum EngineCommand {
     Workdir(String),
@@ -22,6 +41,7 @@ pub enum EngineCommand {
     SaveTrig(bool),
     EnableSynced(bool),
     EnablePlain(bool),
+    Sources(Vec<LyricSource>),
     OffsetLyric(String, f32),
     ToggleLock(String),
 }
@@ -35,6 +55,8 @@ pub struct GlobalState {
     pub nuke: bool,
     pub enable_synced: bool,
     pub enable_plain: bool,
+    /// Enabled lyrics sources; earlier ones win ties
+    pub sources: Vec<LyricSource>,
     
     pub songs_amount: i32,
     pub songs_synced: i32,
@@ -77,6 +99,7 @@ impl Default for GlobalState {
             nuke: false,
             enable_synced: true,
             enable_plain: true,
+            sources: LyricSource::ALL.to_vec(),
             
             offset_lyric: None,
             toggle_lock: None,

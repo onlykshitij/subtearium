@@ -1,12 +1,12 @@
-use crate::server::state::{AppState, SongStatus};
-use crate::server::calls::get_lyric;
+use crate::server::state::{AppState, LyricSource, SongStatus};
+use crate::server::calls::{get_lyric, netease_lyric, ytmusic_lyric};
+use crate::server::matching::{pick, Candidate};
 use std::path::PathBuf;
 use lofty::file::{AudioFile, TaggedFileExt};
 use lofty::tag::Accessor;
 use reqwest::Client;
 use futures::stream::{self, StreamExt};
 use tokio::fs;
-use tokio::io::AsyncWriteExt;
 use crate::server::misc::{log, shift_lrc_timestamps, is_synced};
 
 pub fn offset_lrc(state: &AppState, offset_lyric: Option<(String, f32)>){
@@ -139,10 +139,12 @@ pub async fn search_single(state: &AppState, client: &Client, path: &str) -> std
 pub async fn handle_song(state: &AppState, client: &Client, path: PathBuf) -> std::io::Result<SongStatus> {
     let enable_synced;
     let enable_plain;
+    let sources;
     {
         let data = state.read().unwrap();
         enable_synced = data.enable_synced;
         enable_plain = data.enable_plain;
+        sources = data.sources.clone();
     }
 
     // to avoid blocking tokio with slow drives
@@ -180,41 +182,55 @@ pub async fn handle_song(state: &AppState, client: &Client, path: PathBuf) -> st
         log(state, 0, &format!("Missing duration: {} | {}", path.to_str().unwrap_or("Logging err"), duration));
         return Ok(SongStatus::TagErr);
     }
+    let secs = duration as f64;
     let duration = duration.to_string();
     // if duration.chars().count() < 2 {
     //     log(state, 0, &format!("Missing duration: {} | {}", path.to_str().unwrap_or("Logging err"), duration));
     //     return Ok(SongStatus::TagErr);
     // }
+    let path_str = path.to_str().unwrap_or("Logging err");
 
-    match get_lyric(client, &title, &artist, &album, &duration).await {
-        Ok(track) => {
-            let mut file = fs::File::create(path.with_extension("lrc")).await?;
-        
-            if enable_synced && let Some(lyrics) = track.synced_lyrics {
-                file.write_all(lyrics.as_bytes()).await?;
-                log(state, 0, &format!("\nFound synced lyrics: {}", path.to_str().unwrap_or("Logging err")));
-                Ok(SongStatus::Synced)
-            } else if enable_plain && let Some(lyrics) = track.plain_lyrics {
-                file.write_all(lyrics.as_bytes()).await?;
-                log(state, 0, &format!("\nFound only plain lyrics: {}", path.to_str().unwrap_or("Logging err")));
-                Ok(SongStatus::Plain)
-            } else {
-                log(state, 0, &format!("\nFound no results: {}", path.to_str().unwrap_or("Logging err")));
-                Ok(SongStatus::NoResult)
-            }
-        },
-        Err(e) => {
-            if e.code == 400 {
-                // log(state, 0, &format!("Missing tags: {}", path.to_str().unwrap_or("Logging err")));
-                log(state, 3, &format!(
-                    "400 api error: {} | {}. Sent -> Title: {}, Artist: {}, Album: {}, Duration: {}s", 
-                    e.message, path.to_str().unwrap_or("Logging err"), title, artist, album, duration
-                ));
-                Ok(SongStatus::TagErr)
-            } else {
-                log(state, 0, &format!("Found no results: {}", path.to_str().unwrap_or("Logging err")));
-                Ok(SongStatus::NoResult)
-            }
+    let enabled = |source| sources.contains(&source);
+    let (lrclib, netease, ytmusic) = futures::join!(
+        async { if enabled(LyricSource::Lrclib) { Some(get_lyric(client, &title, &artist, &album, &duration).await) } else { None } },
+        async { if enabled(LyricSource::NetEase) { Some(netease_lyric(client, &title, &artist, secs).await) } else { None } },
+        async { if enabled(LyricSource::YouTubeMusic) { Some(ytmusic_lyric(client, &title, &artist, secs).await) } else { None } },
+    );
+
+    let mut candidates = Vec::new();
+    let mut bad_request = None;
+    match lrclib {
+        Some(Ok(track)) => candidates.push(Candidate { source: LyricSource::Lrclib, synced: track.synced_lyrics, plain: track.plain_lyrics }),
+        Some(Err(e)) if e.code == 400 => bad_request = Some(e.message),
+        _ => {}
+    }
+    for (source, result) in [(LyricSource::NetEase, netease), (LyricSource::YouTubeMusic, ytmusic)] {
+        match result {
+            Some(Ok(Some(lyrics))) => candidates.push(Candidate { source, synced: Some(lyrics), plain: None }),
+            Some(Err(e)) => log(state, 0, &format!("{} lookup failed: {} | {}", source.name(), e, path_str)),
+            _ => {}
         }
     }
+
+    let Some(best) = pick(&candidates, secs, enable_synced, enable_plain, &sources) else {
+        if let Some(message) = bad_request {
+            log(state, 3, &format!(
+                "400 api error: {} | {}. Sent -> Title: {}, Artist: {}, Album: {}, Duration: {}s", 
+                message, path_str, title, artist, album, duration
+            ));
+            return Ok(SongStatus::TagErr);
+        }
+        log(state, 0, &format!("\nFound no results: {}", path_str));
+        return Ok(SongStatus::NoResult);
+    };
+
+    let lrc_path = path.with_extension("lrc");
+    // plain lyrics never replace an existing file, which may hold manual edits
+    if !best.synced && lrc_path.exists() {
+        return Ok(SongStatus::Plain);
+    }
+    fs::write(&lrc_path, best.text.as_bytes()).await?;
+    let kind = if best.synced { "synced" } else { "only plain" };
+    log(state, 0, &format!("\nFound {} lyrics on {} ({} other sources agree): {}", kind, best.source.name(), best.agreeing, path_str));
+    Ok(if best.synced { SongStatus::Synced } else { SongStatus::Plain })
 }
