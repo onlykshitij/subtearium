@@ -35,13 +35,16 @@ pub struct Pick {
 }
 
 fn words(s: &str) -> HashSet<String> {
-    s.to_lowercase()
-        .chars()
-        .filter(|c| c.is_alphanumeric() || c.is_whitespace())
-        .collect::<String>()
-        .split_whitespace()
-        .map(str::to_string)
-        .collect()
+    let mut out = String::new();
+    for c in s.to_lowercase().chars() {
+        // Chinese and Japanese have no spaces, so each character counts as a word
+        if matches!(c, '\u{3040}'..='\u{30ff}' | '\u{3400}'..='\u{4dbf}' | '\u{4e00}'..='\u{9fff}') {
+            out.extend([' ', c, ' ']);
+        } else if c.is_alphanumeric() || c.is_whitespace() {
+            out.push(c);
+        }
+    }
+    out.split_whitespace().map(str::to_string).collect()
 }
 
 fn jaccard(a: &HashSet<String>, b: &HashSet<String>) -> f64 {
@@ -240,6 +243,17 @@ mod tests {
         ];
         let p = pick(&c, 185.0, true, true, &ORDER).unwrap();
         assert_eq!((p.source, p.synced), (NetEase, false));
+    }
+
+    #[test]
+    fn chinese_lines_agree_despite_line_breaks() {
+        let c = [
+            synced(Lrclib, "[00:01.00]纸船顺着运河漂\n[00:05.00]带走我没说的话\n[02:50.00]灯笼在雨里慢慢暗"),
+            synced(NetEase, "[00:02.00]夜里铜线嗡嗡响\n[00:06.00]静电在喊我的名字\n[02:55.00]卫星一颗颗落下"),
+            synced(YouTubeMusic, "[00:01.00]纸船顺着运河漂带走我没说的话\n[02:50.00]灯笼在雨里慢慢暗"),
+        ];
+        let p = pick(&c, 180.0, true, true, &[NetEase, Lrclib, YouTubeMusic]).unwrap();
+        assert_eq!((p.source, p.agreeing), (Lrclib, 1));
     }
 
     #[test]
