@@ -22,7 +22,8 @@ pub fn SourceList(
                         <Toggle
                             label=source.name()
                             value=pos.is_some()
-                            on_toggle=move |on: bool| value.update(|v| if on { v.push(source) } else { v.retain(|s| *s != source) })
+                            // keeps one source: an empty list fails the server function's URL encoding
+                            on_toggle=move |on: bool| value.update(|v| if on { v.push(source) } else if v.len() > 1 { v.retain(|s| *s != source) })
                             on_text="Enabled"
                             off_text="Disabled"
                         />
